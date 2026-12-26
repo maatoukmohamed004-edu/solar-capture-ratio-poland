@@ -1,8 +1,9 @@
-# Analyse monthly_clean.csv
+# 03: Descriptive statistics and regression
 library(dplyr)
-library(sandwich)  # NeweyWest(): standard errors robust to autocorrelation
-library(lmtest)    # coeftest(): coefficient tests with those standard errors
+library(sandwich)  # for NeweyWest()
+library(lmtest)    # for coeftest()
 
+# Descriptive statistics
 monthly_data <- read.csv ("../data/processed/monthly_clean.csv")
 stats_table <- summarise(monthly_data,
   solar_mean   = mean(solar_ratio),            wind_mean   = mean(wind_ratio),
@@ -15,23 +16,24 @@ stats_table <- summarise(monthly_data,
 print(stats_table)
 write.csv(stats_table, "../data/processed/descriptive_stats.csv", row.names = FALSE)
 
+# Regression: trend and sunny season (April to August)
 monthly_data <- arrange(monthly_data, month)
 monthly_data <- mutate(monthly_data,
   trend = row_number(),
-  sunny = format(as.Date(month), "%m") %in% c("04", "05", "06", "07", "08"))  # sunny season: April to August
+  sunny = format(as.Date(month), "%m") %in% c("04", "05", "06", "07", "08"))
 model <- lm(solar_ratio ~ trend + sunny, data = monthly_data)
 print(summary(model))
 coef_table <- as.data.frame(summary(model)$coefficients)
 write.csv(coef_table, "../data/processed/regression_results.csv")
 
-# Trend per year = 12 x the monthly trend coefficient
+# Trend per year (12 months)
 cat("Trend per year:", round(12 * coef(model)[["trend"]], 3), "\n")
 
-# Median solar ratio in the sunny season vs other months (boxplot caption)
+# Median solar ratio by season (used in the boxplot caption)
 season_medians <- summarise(group_by(monthly_data, sunny), median_solar_ratio = median(solar_ratio))
 print(season_medians)
 cat("Median gap (other months - sunny season):",
     round(diff(rev(season_medians$median_solar_ratio)), 3), "\n")
 
-# Robustness check: Newey-West standard errors (monthly residuals may be autocorrelated)
+# Check with Newey-West standard errors (months may be correlated)
 print(coeftest(model, vcov = NeweyWest(model)))
